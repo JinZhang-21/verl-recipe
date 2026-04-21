@@ -28,7 +28,7 @@ from tqdm import tqdm
 
 from verl import DataProto
 from verl.trainer.ppo.core_algos import agg_loss
-from verl.trainer.ppo.metric_utils import compute_data_metrics, compute_throughout_metrics, compute_timing_metrics, compute_train_stats_metrics
+from verl.trainer.ppo.metric_utils import compute_data_metrics, compute_throughout_metrics, compute_timing_metrics
 from verl.trainer.ppo.ray_trainer import (
     AdvantageEstimator,
     RayPPOTrainer,
@@ -201,9 +201,7 @@ class RayDAPOTrainer(RayPPOTrainer):
                     # repeat to align with repeated responses in rollout
                     new_batch = new_batch.repeat(repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True)
                     new_batch = new_batch.union(gen_batch_output)
-                    # generate_sequences返回的DataProto不包含原始meta_info，需要显式设置global_steps
-                    new_batch.meta_info["global_steps"] = self.global_steps
-                    print(f"✅Stage: rollout finished")
+
                     if self.config.algorithm.use_kl_in_reward:
                         # We need these metrics for apply_kl_penalty if using kl in reward
                         new_batch = self.compute_kl_related_metrics(new_batch, metrics, timing_raw)
@@ -238,8 +236,6 @@ class RayDAPOTrainer(RayPPOTrainer):
                             )  # TODO: This will be cleared if we use multiple genenration batches
                         else:
                             new_batch.batch["token_level_rewards"] = new_batch.batch["token_level_scores"]
-                    
-                    print(f"✅Stage: reward finished")
 
                     if not self.config.algorithm.filter_groups.enable:
                         batch = new_batch
@@ -304,7 +300,7 @@ class RayDAPOTrainer(RayPPOTrainer):
 
                     self.checkpoint_manager.sleep_replicas()
 
-                    print(f"✅Stage: dapo batch reorganize finished")
+                    # === Updating ===
                     # Balance the number of valid tokens across DP ranks.
                     # NOTE: This usually changes the order of data in the `batch`,
                     # which won't affect the advantage calculation (since it's based on uid),
@@ -346,8 +342,6 @@ class RayDAPOTrainer(RayPPOTrainer):
                             norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
                             config=self.config.algorithm,
                         )
-                    train_stats_metrics = compute_train_stats_metrics(batch, reward_extra_infos_dict, self.tokenizer)
-                    metrics.update(train_stats_metrics)
 
                     # update critic
                     if self.use_critic:
