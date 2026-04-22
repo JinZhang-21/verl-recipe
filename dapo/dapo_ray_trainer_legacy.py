@@ -257,9 +257,7 @@ class RayDAPOTrainer(RayPPOTrainer):
                     # repeat to align with repeated responses in rollout
                     new_batch = new_batch.repeat(repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True)
                     new_batch = new_batch.union(gen_batch_output)
-                    # generate_sequences返回的DataProto不包含原始meta_info，需要显式设置global_steps
                     new_batch.meta_info["global_steps"] = self.global_steps
-                    print(f"✅Stage: rollout finished")
                     if self.config.algorithm.use_kl_in_reward:
                         # We need these metrics for apply_kl_penalty if using kl in reward
                         new_batch = self.compute_kl_related_metrics(new_batch, metrics, timing_raw)
@@ -274,8 +272,6 @@ class RayDAPOTrainer(RayPPOTrainer):
                             reward_tensor = self.rm_wg.compute_rm_score(new_batch)
                             new_batch = new_batch.union(reward_tensor)
 
-                        # 当 rm_scores 已存在时(reward_loop)，直接提取 reward_extra_info；
-                        # 否则调用 reward_fn 计算
                         reward_tensor, reward_extra_infos_dict = self._compute_or_extract_reward(
                             new_batch, reward_fn=self.reward_fn, return_dict=False
                         )
@@ -297,8 +293,6 @@ class RayDAPOTrainer(RayPPOTrainer):
                             )  # TODO: This will be cleared if we use multiple genenration batches
                         else:
                             new_batch.batch["token_level_rewards"] = new_batch.batch["token_level_scores"]
-                    
-                    print(f"✅Stage: reward finished")
 
                     if not self.config.algorithm.filter_groups.enable:
                         batch = new_batch
@@ -361,7 +355,6 @@ class RayDAPOTrainer(RayPPOTrainer):
                             traj_bsz = self.config.data.train_batch_size * self.config.actor_rollout_ref.rollout.n
                             batch = batch[:traj_bsz]
 
-                    print(f"✅Stage: dapo batch reorganize finished")
                     # Balance the number of valid tokens across DP ranks.
                     # NOTE: This usually changes the order of data in the `batch`,
                     # which won't affect the advantage calculation (since it's based on uid),
