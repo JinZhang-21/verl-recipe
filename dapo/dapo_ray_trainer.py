@@ -28,7 +28,12 @@ from tqdm import tqdm
 
 from verl import DataProto
 from verl.trainer.ppo.core_algos import agg_loss
-from verl.trainer.ppo.metric_utils import compute_data_metrics, compute_throughout_metrics, compute_timing_metrics
+from verl.trainer.ppo.metric_utils import (
+    compute_data_metrics,
+    compute_throughout_metrics,
+    compute_timing_metrics,
+    compute_train_stats_metrics,
+)
 from verl.trainer.ppo.ray_trainer import (
     AdvantageEstimator,
     RayPPOTrainer,
@@ -342,6 +347,11 @@ class RayDAPOTrainer(RayPPOTrainer):
                             norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
                             config=self.config.algorithm,
                         )
+
+                    # per-data_source train reward aggregates -> train-core/train-aux (mirrors
+                    # validation's val-core/val-aux). The base RayPPOTrainer.fit() does this, but
+                    # this overridden DAPO fit() must call it explicitly; was missing in this fork.
+                    metrics.update(compute_train_stats_metrics(batch, reward_extra_infos_dict, self.tokenizer))
 
                     # update critic
                     if self.use_critic:
