@@ -166,6 +166,10 @@ class RayDAPOTrainer(RayPPOTrainer):
                 gen_batch_output = gen_batch.repeat(
                     repeat_times=self.config.actor_rollout_ref.rollout.n, interleave=True
                 )
+                # The base RayPPOTrainer.fit sets this (ray_trainer.py:1321); DAPO's override
+                # didn't, so the agent_loop reward worker saw global_steps=-1 (no step/split for
+                # entity_stats). Set it on the exact batch handed to generate_sequences.
+                gen_batch_output.meta_info["global_steps"] = self.global_steps
 
                 is_last_step = self.global_steps >= self.total_training_steps
 
